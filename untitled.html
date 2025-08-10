@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全屏音频可视化</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0c0c1d, #121230, #1a1a4a);
+            height: 100vh;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+        }
+        
+        #container {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 4.5rem;
+            margin-bottom: 20px;
+            text-shadow: 0 0 15px rgba(0, 255, 255, 0.7),
+                         0 0 30px rgba(0, 150, 255, 0.5),
+                         0 0 45px rgba(0, 100, 255, 0.3);
+            letter-spacing: 5px;
+            background: linear-gradient(90deg, #ff00cc, #3333ff, #00ccff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: titleGlow 3s ease-in-out infinite alternate;
+            font-weight: 900;
+        }
+        
+        .subtitle {
+            font-size: 1.4rem;
+            margin-bottom: 40px;
+            color: rgba(255, 255, 255, 0.85);
+            max-width: 800px;
+            line-height: 1.7;
+            text-shadow: 0 0 10px rgba(0, 200, 255, 0.6);
+        }
+        
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            gap: 25px;
+            flex-wrap: wrap;
+            justify-content: center;
+            z-index: 20;
+        }
+        
+        .btn {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            color: white;
+            padding: 16px 35px;
+            border-radius: 60px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+            min-width: 250px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+        
+        .btn:hover::before {
+            left: 100%;
+        }
+        
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-5px);
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6);
+        }
+        
+        .btn:active {
+            transform: translateY(2px);
+        }
+        
+        .btn.primary {
+            background: linear-gradient(45deg, #ff00cc, #3333ff);
+        }
+        
+        .btn.fullscreen {
+            background: linear-gradient(45deg, #00ccff, #00ffcc);
+        }
+        
+        .status {
+            margin-top: 30px;
+            font-size: 1.3rem;
+            color: #ff5555;
+            min-height: 35px;
+            text-shadow: 0 0 8px rgba(255, 85, 85, 0.6);
+            padding: 12px 25px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            z-index: 20;
+        }
+        
+        .note {
+            position: absolute;
+            font-size: 4rem;
+            opacity: 0;
+            animation: noteFloat 1.8s ease-out forwards;
+            z-index: 5;
+            text-shadow: 0 0 15px currentColor;
+            pointer-events: none;
+            user-select: none;
+        }
+        
+        .visualizer-label {
+            position: absolute;
+            top: 30px;
+            left: 40px;
+            font-size: 1.4rem;
+            color: rgba(255, 255, 255, 0.7);
+            z-index: 20;
+            text-shadow: 0 0 10px rgba(0, 200, 255, 0.7);
+        }
+        
+        .visualizer-type {
+            position: absolute;
+            bottom: 30px;
+            right: 40px;
+            font-size: 1.4rem;
+            color: rgba(255, 255, 255, 0.7);
+            z-index: 20;
+            text-shadow: 0 0 10px rgba(0, 200, 255, 0.7);
+        }
+        
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        @keyframes titleGlow {
+            0% {
+                text-shadow: 0 0 15px rgba(0, 255, 255, 0.7),
+                             0 0 30px rgba(0, 150, 255, 0.5),
+                             0 0 45px rgba(0, 100, 255, 0.3);
+            }
+            50% {
+                text-shadow: 0 0 20px rgba(255, 0, 204, 0.8),
+                             0 0 40px rgba(102, 51, 255, 0.6),
+                             0 0 60px rgba(0, 204, 255, 0.4);
+            }
+            100% {
+                text-shadow: 0 0 25px rgba(255, 230, 0, 0.8),
+                             0 0 50px rgba(255, 100, 0, 0.6),
+                             0 0 75px rgba(255, 0, 100, 0.4);
+            }
+        }
+        
+        @keyframes noteFloat {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(1) rotate(0deg);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-200px) scale(1.8) rotate(20deg);
+            }
+        }
+        
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.8);
+            pointer-events: none;
+            z-index: 2;
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 2.8rem;
+            }
+            
+            .subtitle {
+                font-size: 1.1rem;
+                padding: 0 20px;
+            }
+            
+            .btn {
+                padding: 14px 25px;
+                min-width: 200px;
+                font-size: 1.1rem;
+            }
+            
+            .visualizer-label,
+            .visualizer-type {
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="visualizer"></canvas>
+    
+    <div id="container">
+        <h1>全屏音频可视化</h1>
+        <p class="subtitle">通过麦克风输入实时生成动态音频可视化效果。请允许浏览器访问您的麦克风，然后说话、唱歌或播放音乐，体验沉浸式音效视觉盛宴。</p>
+        
+        <div class="controls">
+            <button id="startBtn" class="btn primary">开始音频捕捉</button>
+            <button id="fullscreenBtn" class="btn fullscreen">进入全屏模式</button>
+        </div>
+        
+        <div id="status" class="status">点击"开始音频捕捉"按钮启用麦克风</div>
+        
+        <div class="visualizer-label">音频输入可视化</div>
+        <div class="visualizer-type">频谱分析 | 全屏模式</div>
+    </div>
+    
+    <script>
+        // 获取DOM元素
+        const startBtn = document.getElementById('startBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const statusEl = document.getElementById('status');
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('container');
+        
+        // 设置Canvas尺寸为全屏
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // 创建粒子数组
+        const particles = [];
+        
+        // 音频分析变量
+        let audioContext;
+        let analyser;
+        let microphone;
+        let animationId;
+        let dataArray;
+        let bufferLength;
+        
+        // 启动音频捕捉
+        async function startAudioCapture() {
+            try {
+                statusEl.textContent = "正在请求麦克风权限...";
+                
+                // 创建音频上下文
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                
+                // 提高灵敏度
+                analyser.minDecibels = -90;
+                analyser.maxDecibels = -10;
+                analyser.smoothingTimeConstant = 0.8;
+                
+                // 获取麦克风输入
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                microphone = audioContext.createMediaStreamSource(stream);
+                
+                // 连接分析器
+                microphone.connect(analyser);
+                
+                // 设置分析器参数
+                analyser.fftSize = 2048;
+                bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                
+                // 更新UI
+                startBtn.textContent = "停止音频捕捉";
+                statusEl.textContent = "麦克风已启用 - 请说话、唱歌或播放音乐";
+                statusEl.style.color = "#55ff55";
+                
+                // 开始动画
+                if (animationId) {
+                    cancelAnimationFrame(animationId);
+                }
+                animate();
+            } catch (error) {
+                statusEl.textContent = "无法访问麦克风: " + error.message;
+                statusEl.style.color = "#ff5555";
+                console.error("麦克风访问错误:", error);
+            }
+        }
+        
+        // 停止音频捕捉
+        function stopAudioCapture() {
+            if (microphone && microphone.mediaStream) {
+                microphone.mediaStream.getTracks().forEach(track => track.stop());
+            }
+            
+            if (audioContext) {
+                audioContext.close();
+            }
+            
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            
+            startBtn.textContent = "开始音频捕捉";
+            statusEl.textContent = "麦克风已停用";
+            statusEl.style.color = "#ff5555";
+            
+            // 清除Canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        // 创建浮动音符
+        function createFloatingNote(x, y, size, color) {
+            const note = document.createElement('div');
+            note.classList.add('note');
+            note.textContent = '♪';
+            note.style.left = `${x}px`;
+            note.style.top = `${y}px`;
+            note.style.fontSize = `${size}rem`;
+            note.style.color = color;
+            note.style.animationDuration = `${1 + Math.random() * 2}s`;
+            
+            document.body.appendChild(note);
+            
+            // 动画结束后移除元素
+            setTimeout(() => {
+                note.remove();
+            }, 2000);
+        }
+        
+        // 创建粒子
+        function createParticle(x, y, color) {
+            const particle = {
+                x,
+                y,
+                size: Math.random() * 5 + 1,
+                speedX: Math.random() * 6 - 3,
+                speedY: Math.random() * 6 - 3,
+                color,
+                life: Math.random() * 30 + 20
+            };
+            particles.push(particle);
+        }
+        
+        // 绘制粒子
+        function drawParticles() {
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+                
+                p.x += p.speedX;
+                p.y += p.speedY;
+                p.life--;
+                p.size *= 0.97;
+                
+                if (p.life <= 0 || p.size <= 0.5) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+        }
+        
+        // 动画循环
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            
+            // 获取频率数据
+            analyser.getByteFrequencyData(dataArray);
+            
+            // 计算平均音量
+            let sum = 0;
+            for (let i = 0; i < bufferLength; i++) {
+                sum += dataArray[i];
+            }
+            const average = sum / bufferLength;
+            const scaledAverage = average / 255;
+            
+            // 创建动态背景
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            const hue = (Date.now() / 50 + scaledAverage * 360) % 360;
+            gradient.addColorStop(0, `hsla(${hue}, 100%, 15%, 0.7)`);
+            gradient.addColorStop(1, `hsla(${(hue + 120) % 360}, 100%, 25%, 0.9)`);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制频谱柱状图 - 更夸张的效果
+            const barCount = 150;
+            const barWidth = canvas.width / barCount;
+            let barHeight;
+            let x = 0;
+            
+            // 添加发光效果
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.7)';
+            ctx.shadowBlur = 20;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            
+            for (let i = 0; i < barCount; i++) {
+                // 从频谱数据中取样
+                const index = Math.floor(i * bufferLength / barCount);
+                barHeight = (dataArray[index] / 255) * (canvas.height * 1.5);
+                
+                // 动态颜色
+                const barHue = (hue + i * 5) % 360;
+                const saturation = 80 + scaledAverage * 20;
+                const lightness = 40 + scaledAverage * 40;
+                const alpha = 0.5 + scaledAverage * 0.5;
+                
+                ctx.fillStyle = `hsla(${barHue}, ${saturation}%, ${lightness}%, ${alpha})`;
+                
+                // 绘制柱状图 - 从底部向上延伸
+                ctx.fillRect(x, canvas.height - barHeight, barWidth - 2, barHeight);
+                
+                // 添加柱状图顶部的圆形盖
+                ctx.beginPath();
+                ctx.arc(x + barWidth/2, canvas.height - barHeight, barWidth/1.5, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${(barHue + 30) % 360}, ${saturation}%, ${lightness + 20}%, ${alpha})`;
+                ctx.fill();
+                
+                // 随机创建浮动音符
+                if (Math.random() < 0.05 && barHeight > canvas.height * 0.4) {
+                    const noteSize = 3 + scaledAverage * 5;
+                    createFloatingNote(
+                        x + barWidth/2, 
+                        canvas.height - barHeight - 40, 
+                        noteSize,
+                        `hsla(${barHue}, 100%, 80%, 0.9)`
+                    );
+                    
+                    // 在音符位置创建粒子
+                    for (let j = 0; j < 10; j++) {
+                        createParticle(
+                            x + barWidth/2, 
+                            canvas.height - barHeight - 40,
+                            `hsla(${(barHue + j * 10) % 360}, 100%, 70%, 0.8)`
+                        );
+                    }
+                }
+                
+                x += barWidth;
+            }
+            
+            // 重置阴影效果
+            ctx.shadowBlur = 0;
+            
+            // 绘制粒子
+            drawParticles();
+            
+            // 在中心绘制一个动态圆环
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const ringRadius = 80 + scaledAverage * 150;
+            
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, ringRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = `hsla(${(hue + 180) % 360}, 100%, 70%, ${0.3 + scaledAverage * 0.5})`;
+            ctx.lineWidth = 4 + scaledAverage * 10;
+            ctx.stroke();
+            
+            // 在圆环内部绘制旋转音符
+            const noteSize = 40 + scaledAverage * 60;
+            const rotation = Date.now() / 50;
+            const noteX = centerX + Math.cos(rotation * 0.01) * ringRadius * 0.6;
+            const noteY = centerY + Math.sin(rotation * 0.01) * ringRadius * 0.6;
+            
+            ctx.save();
+            ctx.translate(noteX, noteY);
+            ctx.rotate(rotation * 0.02);
+            ctx.font = `${noteSize}px Arial`;
+            ctx.fillStyle = `hsla(${(hue + 90) % 360}, 100%, 80%, 0.9)`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('♪', 0, 0);
+            ctx.restore();
+        }
+        
+        // 全屏功能
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                if (canvas.requestFullscreen) {
+                    canvas.requestFullscreen();
+                    container.style.display = 'none';
+                } else if (canvas.mozRequestFullScreen) {
+                    canvas.mozRequestFullScreen();
+                    container.style.display = 'none';
+                } else if (canvas.webkitRequestFullscreen) {
+                    canvas.webkitRequestFullscreen(Element.ALLOW_KEYBOARD_INPUT);
+                    container.style.display = 'none';
+                } else if (canvas.msRequestFullscreen) {
+                    canvas.msRequestFullscreen();
+                    container.style.display = 'none';
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                    container.style.display = 'flex';
+                } else if (document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                    container.style.display = 'flex';
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                    container.style.display = 'flex';
+                } else if (document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                    container.style.display = 'flex';
+                }
+            }
+        }
+        
+        // 事件监听
+        startBtn.addEventListener('click', () => {
+            if (startBtn.textContent === "开始音频捕捉") {
+                startAudioCapture();
+            } else {
+                stopAudioCapture();
+            }
+        });
+        
+        fullscreenBtn.addEventListener('click', toggleFullscreen);
+        
+        // 初始粒子效果
+        for (let i = 0; i < 100; i++) {
+            createParticle(
+                Math.random() * canvas.width,
+                Math.random() * canvas.height,
+                `hsla(${Math.random() * 360}, 100%, 70%, ${Math.random() * 0.5})`
+            );
+        }
+        
+        // 初始动画
+        function initialAnimation() {
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制背景
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            gradient.addColorStop(0, `hsla(200, 100%, 15%, 0.7)`);
+            gradient.addColorStop(1, `hsla(260, 100%, 25%, 0.9)`);
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制粒子
+            drawParticles();
+            
+            animationId = requestAnimationFrame(initialAnimation);
+        }
+        
+        initialAnimation();
+    </script>
+</body>
+</html>
